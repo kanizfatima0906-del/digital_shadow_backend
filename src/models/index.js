@@ -101,6 +101,18 @@ export const TimelineEvent = sequelize.define('TimelineEvent', {
   monitoredSourceId: { type: DataTypes.UUID, allowNull: true },
 }, { underscored: true, tableName: 'timeline_events' });
 
+export const EmailExposureCheck = sequelize.define('EmailExposureCheck', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  provider: { type: DataTypes.STRING, allowNull: false },
+  emailHash: { type: DataTypes.STRING(64), allowNull: false },
+  maskedEmail: { type: DataTypes.STRING, allowNull: false },
+  exposureCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'completed' },
+  checkedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  providerReference: { type: DataTypes.STRING, allowNull: true },
+  metadata: { type: DataTypes.JSONB, defaultValue: {} },
+}, { underscored: true, tableName: 'email_exposure_checks' });
+
 User.hasMany(Scan, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
 User.hasMany(RefreshToken, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
 RefreshToken.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
@@ -131,3 +143,7 @@ Finding.hasMany(TimelineEvent, { foreignKey: { name: 'findingId', allowNull: tru
 TimelineEvent.belongsTo(Finding, { foreignKey: { name: 'findingId', allowNull: true } });
 MonitoredSource.hasMany(TimelineEvent, { foreignKey: { name: 'monitoredSourceId', allowNull: true }, onDelete: 'SET NULL' });
 TimelineEvent.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: true } });
+User.hasMany(EmailExposureCheck, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
+EmailExposureCheck.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
+MonitoredSource.hasMany(EmailExposureCheck, { foreignKey: { name: 'monitoredSourceId', allowNull: false }, onDelete: 'CASCADE' });
+EmailExposureCheck.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: false } });

@@ -53,7 +53,9 @@ export async function createScanRecord({ userId, body, transaction, monitoredSou
   await createTimelineEvent({
     userId,
     eventType: 'scan-completed',
-    title: 'Local privacy review completed',
+    title: sourceType === 'email-exposure'
+      ? 'Email exposure check completed'
+      : 'Local privacy review completed',
     description: `${findings.length} masked potential finding(s) were reviewed.`,
     severity: risk.score >= 76 ? 'critical' : risk.score > 50 ? 'high' : risk.score > 25 ? 'medium' : 'low',
     metadata: {

@@ -24,5 +24,12 @@ export function buildRecommendations(findings) {
       priority: 'medium',
     });
   }
+  if (findings.some((finding) => finding.category === 'email-exposure')) {
+    recommendations.push({
+      title: 'Review the reported email exposure',
+      description: 'Review the provider result, secure the affected account, and enable multifactor authentication.',
+      priority: 'urgent',
+    });
+  }
   return recommendations;
 }

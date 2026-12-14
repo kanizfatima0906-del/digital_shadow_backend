@@ -1,4 +1,4 @@
-const ALLOWED_TYPES = ['txt', 'csv', 'md'];
+const ALLOWED_TYPES = ['txt', 'csv', 'md', 'email'];
 
 export function validateScan(body = {}) {
   if (!body.fileName || !ALLOWED_TYPES.includes(body.fileType)) {
