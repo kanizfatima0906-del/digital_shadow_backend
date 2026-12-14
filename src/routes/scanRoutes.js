@@ -6,6 +6,7 @@ import {
   getFindings,
   getScan,
   listScans,
+  updateFindingStatus,
 } from '../controllers/scanController.js';
 
 const router = Router();
@@ -15,6 +16,7 @@ router.post('/', createScan);
 router.get('/', listScans);
 router.get('/:scanId', getScan);
 router.get('/:scanId/findings', getFindings);
+router.patch('/findings/:findingId', updateFindingStatus);
 router.get('/:scanId/compare/:otherScanId', compareScans);
 
 export default router;

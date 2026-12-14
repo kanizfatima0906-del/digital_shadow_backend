@@ -8,6 +8,7 @@ import dashboardRoutes from './src/routes/dashboardRoutes.js';
 import recommendationRoutes from './src/routes/recommendationRoutes.js';
 import alertRoutes from './src/routes/alertRoutes.js';
 import monitoredSourceRoutes from './src/routes/monitoredSourceRoutes.js';
+import timelineRoutes from './src/routes/timelineRoutes.js';
 import { errorHandler } from './src/middleware/errorHandler.js';
 
 const app = express();
@@ -42,6 +43,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/monitored-sources', monitoredSourceRoutes);
+app.use('/api/timeline', timelineRoutes);
 app.use(errorHandler);
 
 const port = process.env.PORT || 5000;

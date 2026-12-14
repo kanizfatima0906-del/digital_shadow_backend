@@ -5,6 +5,7 @@ import { buildRecommendations } from '../services/recommendationEngine.js';
 import { validateScan } from '../validators/scanValidator.js';
 import { detectScanChanges, scanFingerprint } from '../services/changeDetectionService.js';
 import { createError } from '../utils/http.js';
+import { createTimelineEvent } from '../services/timelineService.js';
 
 export async function createScanRecord({ userId, body, transaction, monitoredSource }) {
   const validation = validateScan(body);
@@ -49,6 +50,21 @@ export async function createScanRecord({ userId, body, transaction, monitoredSou
         status: 'active',
     }, { transaction });
   }
+  await createTimelineEvent({
+    userId,
+    eventType: 'scan-completed',
+    title: 'Local privacy review completed',
+    description: `${findings.length} masked potential finding(s) were reviewed.`,
+    severity: risk.score >= 76 ? 'critical' : risk.score > 50 ? 'high' : risk.score > 25 ? 'medium' : 'low',
+    metadata: {
+      riskScore: risk.score,
+      riskLevel: risk.riskLevel,
+      findingCount: findings.length,
+    },
+    scanId: scan.id,
+    monitoredSourceId: monitoredSource?.id || null,
+    transaction,
+  });
   return { scan, risk };
 }
 
@@ -97,6 +113,53 @@ export async function getFindings(req, res, next) {
     const findings = await Finding.findAll({ where: { scanId: scan.id } });
     res.json({ findings });
   } catch (error) { next(error); }
+}
+
+export async function updateFindingStatus(req, res, next) {
+  const transaction = await sequelize.transaction();
+  try {
+    const status = req.body?.status;
+    if (!['open', 'resolved', 'dismissed'].includes(status)) {
+      throw createError(400, 'Invalid finding status');
+    }
+    const finding = await Finding.findOne({
+      where: { id: req.params.findingId },
+      include: [{
+        model: Scan,
+        where: { userId: req.user.id },
+        required: true,
+      }],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!finding) throw createError(404, 'Finding not found');
+    if (finding.status === status) {
+      await transaction.commit();
+      return res.json({ finding });
+    }
+
+    const previousStatus = finding.status;
+    finding.status = status;
+    finding.resolvedAt = status === 'open' ? null : new Date();
+    finding.resolutionSource = status === 'open' ? null : (req.body.resolutionSource || 'manual');
+    await finding.save({ transaction });
+    await createTimelineEvent({
+      userId: req.user.id,
+      eventType: 'finding-status-changed',
+      title: `Finding marked ${status}`,
+      description: `Masked finding status changed from ${previousStatus} to ${status}.`,
+      severity: status === 'resolved' ? 'low' : 'medium',
+      metadata: { previousStatus, status, category: finding.category },
+      scanId: finding.Scan.id,
+      findingId: finding.id,
+      transaction,
+    });
+    await transaction.commit();
+    res.json({ finding });
+  } catch (error) {
+    await transaction.rollback();
+    next(error);
+  }
 }
 
 export async function compareScans(req, res, next) {

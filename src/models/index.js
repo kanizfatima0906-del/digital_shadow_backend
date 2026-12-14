@@ -57,6 +57,9 @@ export const Finding = sequelize.define('Finding', {
   maskedValue: { type: DataTypes.STRING, allowNull: false },
   confidence: { type: DataTypes.FLOAT, allowNull: false },
   severity: { type: DataTypes.INTEGER, allowNull: false },
+  status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'open' },
+  resolvedAt: { type: DataTypes.DATE, allowNull: true },
+  resolutionSource: { type: DataTypes.STRING, allowNull: true },
 }, { underscored: true, tableName: 'findings' });
 
 export const RiskAssessment = sequelize.define('RiskAssessment', {
@@ -85,6 +88,19 @@ export const Alert = sequelize.define('Alert', {
   metadata: { type: DataTypes.JSONB, defaultValue: {} },
 }, { underscored: true, tableName: 'alerts' });
 
+export const TimelineEvent = sequelize.define('TimelineEvent', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  eventType: { type: DataTypes.STRING, allowNull: false },
+  title: { type: DataTypes.STRING, allowNull: false },
+  description: { type: DataTypes.TEXT, allowNull: false },
+  severity: { type: DataTypes.STRING, allowNull: false, defaultValue: 'low' },
+  metadata: { type: DataTypes.JSONB, defaultValue: {} },
+  scanId: { type: DataTypes.UUID, allowNull: true },
+  alertId: { type: DataTypes.UUID, allowNull: true },
+  findingId: { type: DataTypes.UUID, allowNull: true },
+  monitoredSourceId: { type: DataTypes.UUID, allowNull: true },
+}, { underscored: true, tableName: 'timeline_events' });
+
 User.hasMany(Scan, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
 User.hasMany(RefreshToken, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
 RefreshToken.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
@@ -105,3 +121,13 @@ User.hasMany(Alert, { foreignKey: { name: 'userId', allowNull: false }, onDelete
 Alert.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
 Scan.hasMany(Alert, { foreignKey: { name: 'scanId', allowNull: false }, onDelete: 'CASCADE' });
 Alert.belongsTo(Scan, { foreignKey: { name: 'scanId', allowNull: false } });
+User.hasMany(TimelineEvent, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
+TimelineEvent.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
+Scan.hasMany(TimelineEvent, { foreignKey: { name: 'scanId', allowNull: true }, onDelete: 'SET NULL' });
+TimelineEvent.belongsTo(Scan, { foreignKey: { name: 'scanId', allowNull: true } });
+Alert.hasMany(TimelineEvent, { foreignKey: { name: 'alertId', allowNull: true }, onDelete: 'SET NULL' });
+TimelineEvent.belongsTo(Alert, { foreignKey: { name: 'alertId', allowNull: true } });
+Finding.hasMany(TimelineEvent, { foreignKey: { name: 'findingId', allowNull: true }, onDelete: 'SET NULL' });
+TimelineEvent.belongsTo(Finding, { foreignKey: { name: 'findingId', allowNull: true } });
+MonitoredSource.hasMany(TimelineEvent, { foreignKey: { name: 'monitoredSourceId', allowNull: true }, onDelete: 'SET NULL' });
+TimelineEvent.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: true } });

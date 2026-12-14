@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Op } from 'sequelize';
 import { Alert, Finding, RiskAssessment, Scan } from '../models/index.js';
+import { createTimelineEvent } from './timelineService.js';
 
 function createFingerprint(findings) {
   const normalized = findings
@@ -112,7 +113,24 @@ export async function detectScanChanges({
   }
 
   if (alerts.length) {
-    await Alert.bulkCreate(alerts, { transaction });
+    const createdAlerts = await Alert.bulkCreate(alerts, {
+      transaction,
+      returning: true,
+    });
+    for (const alert of createdAlerts) {
+      await createTimelineEvent({
+        userId,
+        eventType: 'alert-created',
+        title: alert.title,
+        description: alert.description,
+        severity: alert.severity,
+        metadata: alert.metadata,
+        scanId: currentScan.id,
+        alertId: alert.id,
+        monitoredSourceId: currentScan.monitoredSourceId,
+        transaction,
+      });
+    }
   }
   return alerts;
 }
