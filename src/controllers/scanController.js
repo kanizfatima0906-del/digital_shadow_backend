@@ -4,47 +4,64 @@ import { calculateRisk } from '../services/riskEngine.js';
 import { buildRecommendations } from '../services/recommendationEngine.js';
 import { validateScan } from '../validators/scanValidator.js';
 import { detectScanChanges, scanFingerprint } from '../services/changeDetectionService.js';
+import { createError } from '../utils/http.js';
 
-export async function createScan(req, res, next) {
-  const transaction = await sequelize.transaction();
-  try {
-    const validation = validateScan(req.body);
-    if (!validation.valid) {
-      await transaction.rollback();
-      return res.status(400).json({ message: validation.message });
-    }
-    const { fileName, fileType, findings } = req.body;
-    const sourceType = req.body.sourceType || 'local-file';
-    const sourceIdentifier = req.body.sourceIdentifier || fileName;
-    const scan = await Scan.create({
-      userId: req.user.id,
+export async function createScanRecord({ userId, body, transaction, monitoredSource }) {
+  const validation = validateScan(body);
+  if (!validation.valid) throw createError(400, validation.message);
+  const { fileName, fileType, findings } = body;
+  const sourceType = monitoredSource?.sourceType || body.sourceType || 'local-file';
+  const sourceIdentifier = monitoredSource?.sourceIdentifier || body.sourceIdentifier || fileName;
+  const scan = await Scan.create({
+      userId,
       fileName,
       fileType,
       status: 'completed',
       sourceType,
       sourceIdentifier,
       fingerprint: scanFingerprint(findings),
-    }, { transaction });
-    await Finding.bulkCreate(findings.map((finding) => ({ ...finding, scanId: scan.id })), { transaction });
-    const risk = calculateRisk(findings);
-    await RiskAssessment.create({ ...risk, scanId: scan.id }, { transaction });
-    await detectScanChanges({
-      userId: req.user.id,
+    monitoredSourceId: monitoredSource?.id || null,
+  }, { transaction });
+  await Finding.bulkCreate(findings.map((finding) => ({ ...finding, scanId: scan.id })), { transaction });
+  const risk = calculateRisk(findings);
+  await RiskAssessment.create({ ...risk, scanId: scan.id }, { transaction });
+  await detectScanChanges({
+      userId,
       currentScan: scan,
       currentFindings: findings,
       currentRisk: risk,
       transaction,
-    });
-    const recommendations = buildRecommendations(findings);
-    if (recommendations.length) {
-      await Recommendation.bulkCreate(recommendations.map((item) => ({
+  });
+  const recommendations = buildRecommendations(findings);
+  if (recommendations.length) {
+    await Recommendation.bulkCreate(recommendations.map((item) => ({
         ...item,
         scanId: scan.id,
-        userId: req.user.id,
-      })), { transaction });
-    }
+        userId,
+    })), { transaction });
+  }
+  if (monitoredSource) {
+    await monitoredSource.update({
+        lastCheckedAt: scan.scannedAt,
+        lastScanId: scan.id,
+        lastFingerprint: scan.fingerprint,
+        lastRiskScore: risk.score,
+        status: 'active',
+    }, { transaction });
+  }
+  return { scan, risk };
+}
+
+export async function createScan(req, res, next) {
+  const transaction = await sequelize.transaction();
+  try {
+    const result = await createScanRecord({
+      userId: req.user.id,
+      body: req.body,
+      transaction,
+    });
     await transaction.commit();
-    res.status(201).json({ scanId: scan.id, risk });
+    res.status(201).json({ scanId: result.scan.id, risk: result.risk });
   } catch (error) {
     await transaction.rollback();
     next(error);

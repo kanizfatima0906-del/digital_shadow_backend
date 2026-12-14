@@ -28,7 +28,28 @@ export const Scan = sequelize.define('Scan', {
   sourceType: { type: DataTypes.STRING, defaultValue: 'local-file' },
   sourceIdentifier: { type: DataTypes.STRING, allowNull: true },
   fingerprint: { type: DataTypes.STRING(64), allowNull: true },
+  monitoredSourceId: { type: DataTypes.UUID, allowNull: true },
 }, { underscored: true, tableName: 'scans' });
+
+export const MonitoredSource = sequelize.define('MonitoredSource', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  sourceType: { type: DataTypes.STRING, allowNull: false, defaultValue: 'local-file' },
+  sourceIdentifier: { type: DataTypes.STRING, allowNull: false },
+  displayName: { type: DataTypes.STRING, allowNull: false },
+  enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+  status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'active' },
+  lastCheckedAt: { type: DataTypes.DATE, allowNull: true },
+  lastScanId: { type: DataTypes.UUID, allowNull: true },
+  lastFingerprint: { type: DataTypes.STRING(64), allowNull: true },
+  lastRiskScore: { type: DataTypes.INTEGER, allowNull: true },
+}, {
+  underscored: true,
+  tableName: 'monitored_sources',
+  indexes: [{
+    unique: true,
+    fields: ['user_id', 'source_type', 'source_identifier'],
+  }],
+});
 
 export const Finding = sequelize.define('Finding', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -68,6 +89,10 @@ User.hasMany(Scan, { foreignKey: { name: 'userId', allowNull: false }, onDelete:
 User.hasMany(RefreshToken, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
 RefreshToken.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
 Scan.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
+User.hasMany(MonitoredSource, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
+MonitoredSource.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
+MonitoredSource.hasMany(Scan, { foreignKey: { name: 'monitoredSourceId', allowNull: true }, onDelete: 'SET NULL' });
+Scan.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: true } });
 Scan.hasMany(Finding, { foreignKey: { name: 'scanId', allowNull: false }, onDelete: 'CASCADE' });
 Finding.belongsTo(Scan, { foreignKey: { name: 'scanId', allowNull: false } });
 Scan.hasOne(RiskAssessment, { foreignKey: { name: 'scanId', allowNull: false }, onDelete: 'CASCADE' });

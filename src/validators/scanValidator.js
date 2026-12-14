@@ -13,6 +13,9 @@ export function validateScan(body = {}) {
   if (body.sourceIdentifier !== undefined && typeof body.sourceIdentifier !== 'string') {
     return { valid: false, message: 'Source identifier must be a string' };
   }
+  if (body.sourceIdentifier !== undefined && body.sourceIdentifier.length > 255) {
+    return { valid: false, message: 'Source identifier must be 255 characters or fewer' };
+  }
   return { valid: true };
 }
 
