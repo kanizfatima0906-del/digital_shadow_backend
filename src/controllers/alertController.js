@@ -4,9 +4,22 @@ import { createTimelineEvent } from '../services/timelineService.js';
 
 export async function listAlerts(req, res, next) {
   try {
+    const where = { userId: req.user.id };
+    if (req.query?.status) {
+      if (!['open', 'resolved', 'dismissed'].includes(req.query.status)) {
+        throw createError(400, 'Invalid alert status filter');
+      }
+      where.status = req.query.status;
+    }
+    const parsedLimit = Number(req.query?.limit);
+    const limit = Number.isInteger(parsedLimit) && parsedLimit > 0
+      ? Math.min(parsedLimit, 200)
+      : undefined;
+
     const alerts = await Alert.findAll({
-      where: { userId: req.user.id },
+      where,
       order: [['createdAt', 'DESC']],
+      ...(limit ? { limit } : {}),
     });
     res.json({ alerts });
   } catch (error) { next(error); }

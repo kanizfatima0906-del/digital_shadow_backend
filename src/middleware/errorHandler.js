@@ -8,6 +8,9 @@ export function errorHandler(error, _req, res, _next) {
   if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
     return res.status(401).json({ message: 'Invalid or expired token' });
   }
+  if (error.name === 'SequelizeDatabaseError' && error.parent?.code === '22P02') {
+    return res.status(400).json({ message: 'Invalid identifier or parameter format' });
+  }
   if (error.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Invalid JSON body' });
   }

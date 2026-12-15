@@ -131,8 +131,9 @@ export async function detectScanChanges({
         transaction,
       });
     }
+    return createdAlerts;
   }
-  return alerts;
+  return [];
 }
 
 export function scanFingerprint(findings) {

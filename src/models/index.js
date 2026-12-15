@@ -42,6 +42,11 @@ export const MonitoredSource = sequelize.define('MonitoredSource', {
   lastScanId: { type: DataTypes.UUID, allowNull: true },
   lastFingerprint: { type: DataTypes.STRING(64), allowNull: true },
   lastRiskScore: { type: DataTypes.INTEGER, allowNull: true },
+  scheduleEnabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  checkIntervalHours: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 168 },
+  nextCheckAt: { type: DataTypes.DATE, allowNull: true },
+  lastScheduledRunAt: { type: DataTypes.DATE, allowNull: true },
+  lastScheduleStatus: { type: DataTypes.STRING, allowNull: true },
 }, {
   underscored: true,
   tableName: 'monitored_sources',
@@ -74,7 +79,13 @@ export const Recommendation = sequelize.define('Recommendation', {
   title: { type: DataTypes.STRING, allowNull: false },
   description: { type: DataTypes.TEXT, allowNull: false },
   priority: { type: DataTypes.STRING, allowNull: false },
+  priorityScore: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  category: { type: DataTypes.STRING, allowNull: true },
   status: { type: DataTypes.STRING, defaultValue: 'open' },
+  alertId: { type: DataTypes.UUID, allowNull: true },
+  monitoredSourceId: { type: DataTypes.UUID, allowNull: true },
+  correlationSummary: { type: DataTypes.TEXT, allowNull: true },
+  metadata: { type: DataTypes.JSONB, defaultValue: {} },
 }, { underscored: true, tableName: 'recommendations' });
 
 export const Alert = sequelize.define('Alert', {
@@ -113,6 +124,49 @@ export const EmailExposureCheck = sequelize.define('EmailExposureCheck', {
   metadata: { type: DataTypes.JSONB, defaultValue: {} },
 }, { underscored: true, tableName: 'email_exposure_checks' });
 
+export const UrlSafetyCheck = sequelize.define('UrlSafetyCheck', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  provider: { type: DataTypes.STRING, allowNull: false },
+  urlHash: { type: DataTypes.STRING(64), allowNull: false },
+  normalizedHost: { type: DataTypes.STRING, allowNull: false },
+  status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'completed' },
+  riskLevel: { type: DataTypes.STRING, allowNull: false, defaultValue: 'safe' },
+  threatCategories: { type: DataTypes.JSONB, defaultValue: [] },
+  checkedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  providerReference: { type: DataTypes.STRING, allowNull: true },
+  metadata: { type: DataTypes.JSONB, defaultValue: {} },
+}, { underscored: true, tableName: 'url_safety_checks' });
+
+export const BrowserSecurityCheck = sequelize.define('BrowserSecurityCheck', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  profileName: { type: DataTypes.STRING, allowNull: false },
+  browserFamily: { type: DataTypes.STRING, allowNull: false, defaultValue: 'Unknown' },
+  secureContext: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  passedCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  warningCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  failedCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  score: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  riskLevel: { type: DataTypes.STRING, allowNull: false, defaultValue: 'Low' },
+  checksSummary: { type: DataTypes.JSONB, defaultValue: [] },
+  checkedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+}, { underscored: true, tableName: 'browser_security_checks' });
+
+export const ScheduledJobRun = sequelize.define('ScheduledJobRun', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  userId: { type: DataTypes.UUID, allowNull: true },
+  trigger: { type: DataTypes.STRING, allowNull: false, defaultValue: 'background' },
+  status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'completed' },
+  dueSourcesFound: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  recheckedCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  remindersCreated: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  expiredTokensCleaned: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  errorCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  durationMs: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  metadata: { type: DataTypes.JSONB, defaultValue: {} },
+  startedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  completedAt: { type: DataTypes.DATE, allowNull: true },
+}, { underscored: true, tableName: 'scheduled_job_runs' });
+
 User.hasMany(Scan, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
 User.hasMany(RefreshToken, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
 RefreshToken.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
@@ -147,3 +201,17 @@ User.hasMany(EmailExposureCheck, { foreignKey: { name: 'userId', allowNull: fals
 EmailExposureCheck.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
 MonitoredSource.hasMany(EmailExposureCheck, { foreignKey: { name: 'monitoredSourceId', allowNull: false }, onDelete: 'CASCADE' });
 EmailExposureCheck.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: false } });
+User.hasMany(UrlSafetyCheck, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
+UrlSafetyCheck.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
+MonitoredSource.hasMany(UrlSafetyCheck, { foreignKey: { name: 'monitoredSourceId', allowNull: false }, onDelete: 'CASCADE' });
+UrlSafetyCheck.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: false } });
+Alert.hasMany(Recommendation, { foreignKey: { name: 'alertId', allowNull: true }, onDelete: 'SET NULL' });
+Recommendation.belongsTo(Alert, { foreignKey: { name: 'alertId', allowNull: true } });
+MonitoredSource.hasMany(Recommendation, { foreignKey: { name: 'monitoredSourceId', allowNull: true }, onDelete: 'SET NULL' });
+Recommendation.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: true } });
+User.hasMany(BrowserSecurityCheck, { foreignKey: { name: 'userId', allowNull: false }, onDelete: 'CASCADE' });
+BrowserSecurityCheck.belongsTo(User, { foreignKey: { name: 'userId', allowNull: false } });
+MonitoredSource.hasMany(BrowserSecurityCheck, { foreignKey: { name: 'monitoredSourceId', allowNull: false }, onDelete: 'CASCADE' });
+BrowserSecurityCheck.belongsTo(MonitoredSource, { foreignKey: { name: 'monitoredSourceId', allowNull: false } });
+User.hasMany(ScheduledJobRun, { foreignKey: { name: 'userId', allowNull: true }, onDelete: 'CASCADE' });
+ScheduledJobRun.belongsTo(User, { foreignKey: { name: 'userId', allowNull: true } });

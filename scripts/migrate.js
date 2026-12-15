@@ -26,6 +26,16 @@ try {
     `);
   }
   await sequelize.sync({ alter: true });
+  await sequelize.query(`
+    UPDATE recommendations
+    SET priority_score = CASE priority
+      WHEN 'urgent' THEN 80
+      WHEN 'high' THEN 55
+      WHEN 'medium' THEN 30
+      ELSE 15
+    END
+    WHERE priority_score = 0 OR priority_score IS NULL
+  `);
   console.log('Database schema migration completed');
 } catch (error) {
   console.error('Database schema migration failed:', error.message);

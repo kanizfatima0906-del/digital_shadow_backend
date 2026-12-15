@@ -2,6 +2,7 @@ import sequelize from '../config/database.js';
 import { MonitoredSource } from '../models/index.js';
 import { createError } from '../utils/http.js';
 import { createScanRecord } from './scanController.js';
+import { computeNextCheckAt } from '../services/schedulerService.js';
 
 function validateSource(body = {}) {
   const sourceType = typeof body.sourceType === 'string' ? body.sourceType.trim() : '';
@@ -34,6 +35,14 @@ export async function createMonitoredSource(req, res, next) {
     const validation = validateSource(req.body);
     if (!validation.valid) throw createError(400, validation.message);
 
+    const scheduleEnabled = req.body?.scheduleEnabled === true;
+    const checkIntervalHours = req.body?.checkIntervalHours !== undefined
+      ? Number(req.body.checkIntervalHours)
+      : 168;
+    if (!Number.isInteger(checkIntervalHours) || checkIntervalHours < 1 || checkIntervalHours > 720) {
+      throw createError(400, 'Check interval hours must be an integer between 1 and 720');
+    }
+
     const [source, created] = await MonitoredSource.findOrCreate({
       where: {
         userId: req.user.id,
@@ -45,6 +54,10 @@ export async function createMonitoredSource(req, res, next) {
         sourceType: validation.sourceType,
         sourceIdentifier: validation.sourceIdentifier,
         displayName: validation.displayName,
+        scheduleEnabled,
+        checkIntervalHours,
+        nextCheckAt: scheduleEnabled ? computeNextCheckAt(checkIntervalHours) : null,
+        lastScheduleStatus: scheduleEnabled ? 'scheduled' : 'idle',
       },
     });
     res.status(created ? 201 : 200).json({ source, created });
@@ -79,6 +92,32 @@ export async function updateMonitoredSource(req, res, next) {
       }
       updates.status = req.body.status;
       updates.enabled = req.body.status === 'active';
+    }
+    if (req.body?.checkIntervalHours !== undefined) {
+      const interval = Number(req.body.checkIntervalHours);
+      if (!Number.isInteger(interval) || interval < 1 || interval > 720) {
+        throw createError(400, 'Check interval hours must be an integer between 1 and 720');
+      }
+      updates.checkIntervalHours = interval;
+    }
+    if (req.body?.scheduleEnabled !== undefined) {
+      if (typeof req.body.scheduleEnabled !== 'boolean') {
+        throw createError(400, 'Schedule enabled must be a boolean');
+      }
+      updates.scheduleEnabled = req.body.scheduleEnabled;
+    }
+
+    const nextScheduleEnabled = updates.scheduleEnabled ?? source.scheduleEnabled;
+    const nextInterval = updates.checkIntervalHours ?? source.checkIntervalHours;
+    if (updates.scheduleEnabled === false) {
+      updates.nextCheckAt = null;
+      updates.lastScheduleStatus = 'idle';
+    } else if (
+      (updates.scheduleEnabled === true || updates.checkIntervalHours !== undefined)
+      && nextScheduleEnabled
+    ) {
+      updates.nextCheckAt = computeNextCheckAt(nextInterval, source.lastCheckedAt || new Date());
+      updates.lastScheduleStatus = 'scheduled';
     }
     await source.update(updates);
     res.json({ source });

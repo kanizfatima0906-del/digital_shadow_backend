@@ -12,6 +12,7 @@ import {
 } from '../providers/emailExposureProvider.js';
 import { createError } from '../utils/http.js';
 import { createScanRecord } from './scanController.js';
+import { correlateAlertWithRecommendations } from '../services/recommendationEngine.js';
 import { createTimelineEvent } from '../services/timelineService.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -132,6 +133,13 @@ export async function checkEmailExposureForUser(req, res, next) {
         metadata: alert.metadata,
         scanId: scanResult.scan.id,
         alertId: alert.id,
+        monitoredSourceId: source.id,
+        transaction,
+      });
+      await correlateAlertWithRecommendations({
+        userId: req.user.id,
+        scanId: scanResult.scan.id,
+        alert,
         monitoredSourceId: source.id,
         transaction,
       });

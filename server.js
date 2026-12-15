@@ -10,6 +10,13 @@ import alertRoutes from './src/routes/alertRoutes.js';
 import monitoredSourceRoutes from './src/routes/monitoredSourceRoutes.js';
 import timelineRoutes from './src/routes/timelineRoutes.js';
 import emailExposureRoutes from './src/routes/emailExposureRoutes.js';
+import urlSafetyRoutes from './src/routes/urlSafetyRoutes.js';
+import browserSecurityRoutes from './src/routes/browserSecurityRoutes.js';
+import schedulerRoutes from './src/routes/schedulerRoutes.js';
+import {
+  startBackgroundScheduler,
+  stopBackgroundScheduler,
+} from './src/services/schedulerService.js';
 import { errorHandler } from './src/middleware/errorHandler.js';
 
 const app = express();
@@ -46,13 +53,30 @@ app.use('/api/alerts', alertRoutes);
 app.use('/api/monitored-sources', monitoredSourceRoutes);
 app.use('/api/timeline', timelineRoutes);
 app.use('/api/email-exposure', emailExposureRoutes);
+app.use('/api/url-safety', urlSafetyRoutes);
+app.use('/api/browser-security', browserSecurityRoutes);
+app.use('/api/scheduler', schedulerRoutes);
 app.use(errorHandler);
 
 const port = process.env.PORT || 5000;
 
 try {
   await sequelize.authenticate();
-  app.listen(port, () => console.log(`Digital Shadow API listening on ${port}`));
+  const server = app.listen(port, () => {
+    console.log(`Digital Shadow API listening on ${port}`);
+    const scheduler = startBackgroundScheduler();
+    if (scheduler.started) {
+      console.log(`Background scheduler started (poll interval ${scheduler.pollIntervalMs}ms)`);
+    }
+  });
+  const shutdown = () => {
+    stopBackgroundScheduler();
+    server.close(() => {
+      sequelize.close().finally(() => process.exit(0));
+    });
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 } catch (error) {
   console.error('Database connection failed:', error);
   process.exit(1);

@@ -1,11 +1,14 @@
 import sequelize from '../config/database.js';
-import { Finding, Recommendation, RiskAssessment, Scan } from '../models/index.js';
+import { Alert, Finding, Recommendation, RiskAssessment, Scan } from '../models/index.js';
 import { calculateRisk } from '../services/riskEngine.js';
+import { correlateScanContext } from '../services/correlationEngine.js';
 import { buildRecommendations } from '../services/recommendationEngine.js';
+import { buildMaskedScanReport } from '../services/reportService.js';
 import { validateScan } from '../validators/scanValidator.js';
 import { detectScanChanges, scanFingerprint } from '../services/changeDetectionService.js';
 import { createError } from '../utils/http.js';
 import { createTimelineEvent } from '../services/timelineService.js';
+import { computeNextCheckAt } from '../services/schedulerService.js';
 
 export async function createScanRecord({ userId, body, transaction, monitoredSource }) {
   const validation = validateScan(body);
@@ -26,14 +29,22 @@ export async function createScanRecord({ userId, body, transaction, monitoredSou
   await Finding.bulkCreate(findings.map((finding) => ({ ...finding, scanId: scan.id })), { transaction });
   const risk = calculateRisk(findings);
   await RiskAssessment.create({ ...risk, scanId: scan.id }, { transaction });
-  await detectScanChanges({
+  const createdAlerts = await detectScanChanges({
       userId,
       currentScan: scan,
       currentFindings: findings,
       currentRisk: risk,
       transaction,
   });
-  const recommendations = buildRecommendations(findings);
+  const correlationContext = await correlateScanContext({
+    userId,
+    currentScan: scan,
+    currentFindings: findings,
+    currentRisk: risk,
+    createdAlerts,
+    transaction,
+  });
+  const recommendations = buildRecommendations(findings, correlationContext);
   if (recommendations.length) {
     await Recommendation.bulkCreate(recommendations.map((item) => ({
         ...item,
@@ -42,20 +53,29 @@ export async function createScanRecord({ userId, body, transaction, monitoredSou
     })), { transaction });
   }
   if (monitoredSource) {
-    await monitoredSource.update({
-        lastCheckedAt: scan.scannedAt,
-        lastScanId: scan.id,
-        lastFingerprint: scan.fingerprint,
-        lastRiskScore: risk.score,
-        status: 'active',
-    }, { transaction });
+    const sourceUpdates = {
+      lastCheckedAt: scan.scannedAt,
+      lastScanId: scan.id,
+      lastFingerprint: scan.fingerprint,
+      lastRiskScore: risk.score,
+      status: 'active',
+    };
+    if (monitoredSource.scheduleEnabled) {
+      sourceUpdates.nextCheckAt = computeNextCheckAt(monitoredSource.checkIntervalHours, scan.scannedAt);
+      sourceUpdates.lastScheduleStatus = 'completed';
+    }
+    await monitoredSource.update(sourceUpdates, { transaction });
   }
   await createTimelineEvent({
     userId,
     eventType: 'scan-completed',
     title: sourceType === 'email-exposure'
       ? 'Email exposure check completed'
-      : 'Local privacy review completed',
+      : sourceType === 'url-safety'
+        ? 'URL safety check completed'
+        : sourceType === 'browser-security'
+          ? 'Browser security review completed'
+          : 'Local privacy review completed',
     description: `${findings.length} masked potential finding(s) were reviewed.`,
     severity: risk.score >= 76 ? 'critical' : risk.score > 50 ? 'high' : risk.score > 25 ? 'medium' : 'low',
     metadata: {
@@ -179,5 +199,29 @@ export async function compareScans(req, res, next) {
       previous: { id: previous.id, score: previous.RiskAssessment?.score, findings: previous.Findings.length },
       scoreChange: (current.RiskAssessment?.score || 0) - (previous.RiskAssessment?.score || 0),
     });
+  } catch (error) { next(error); }
+}
+
+export async function exportScanReport(req, res, next) {
+  try {
+    const format = req.query?.format === 'csv' ? 'csv' : 'json';
+    const scan = await Scan.findOne({
+      where: { id: req.params.scanId, userId: req.user.id },
+      include: [Finding, RiskAssessment, Recommendation, Alert],
+    });
+    if (!scan) return res.status(404).json({ message: 'Scan not found' });
+
+    const { report, csv } = buildMaskedScanReport(scan);
+    const shortId = String(scan.id).slice(0, 8);
+    if (format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="digital-shadow-scan-${shortId}.csv"`);
+      return res.send(csv);
+    }
+
+    if (req.query?.download === 'true') {
+      res.setHeader('Content-Disposition', `attachment; filename="digital-shadow-scan-${shortId}.json"`);
+    }
+    return res.json(report);
   } catch (error) { next(error); }
 }
