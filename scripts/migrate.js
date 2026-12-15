@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/config/loadEnv.js';
 import sequelize from '../src/config/database.js';
 import '../src/models/index.js';
 

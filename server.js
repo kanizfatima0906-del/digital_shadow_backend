@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './src/config/loadEnv.js';
 import express from 'express';
 import cors from 'cors';
 import sequelize from './src/config/database.js';

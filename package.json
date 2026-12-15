@@ -5,11 +5,15 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
+    "start:prod": "node scripts/run-prod.js ../server.js",
     "dev": "node --watch server.js",
     "test": "node --test tests/*.test.js",
     "db:migrate": "node scripts/migrate.js",
+    "db:migrate:prod": "node scripts/run-prod.js migrate.js",
     "db:create-user": "node scripts/create-user.js",
-    "db:setup": "node scripts/migrate.js && node scripts/create-user.js"
+    "db:create-user:prod": "node scripts/run-prod.js create-user.js",
+    "db:setup": "node scripts/migrate.js && node scripts/create-user.js",
+    "db:setup:prod": "node scripts/run-prod.js migrate.js && node scripts/run-prod.js create-user.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
