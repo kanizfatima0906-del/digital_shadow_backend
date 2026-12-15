@@ -25,7 +25,7 @@ const allowedOrigins = [
   'http://127.0.0.1:5173',
   ...(process.env.CLIENT_URL || '')
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean),
 ];
 
